@@ -1,4 +1,5 @@
-import React, { useState, useEffect, FormEvent, ChangeEvent } from 'react';
+import React, { useState, useEffect, FormEvent, ChangeEvent, useRef } from 'react';
+import JSZip from 'jszip';
 import axios from 'axios';
 import './App.css';
 
@@ -14,6 +15,7 @@ interface Ad {
   businessUrl: string;
   targetAudience: string;
   timestamp: string;
+  totalCost: string;
 }
 
 // Define the Stage interface for progress tracking
@@ -44,6 +46,30 @@ function App(): JSX.Element {
   const [currentStage, setCurrentStage] = useState<Stage | null>(null);
   const [stageHistory, setStageHistory] = useState<Stage[]>([]);
   const [isStageHistoryOpen, setIsStageHistoryOpen] = useState<boolean>(false);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoPreviewUrl, setLogoPreviewUrl] = useState<string>('');
+  const [logoError, setLogoError] = useState<string>('');
+  const [logoInputKey, setLogoInputKey] = useState<number>(0);
+  const accordionContentRef = useRef<HTMLDivElement | null>(null);
+
+  // Auto-scroll Process History to bottom when opened or updated
+  useEffect(() => {
+    if (!isStageHistoryOpen) return;
+    const el = accordionContentRef.current;
+    if (!el) return;
+
+    const scrollToBottom = () => {
+      el.scrollTop = el.scrollHeight;
+    };
+
+    const raf = requestAnimationFrame(scrollToBottom);
+    const timer = window.setTimeout(scrollToBottom, 350); // after CSS transition
+
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+    };
+  }, [isStageHistoryOpen, stageHistory.length]);
 
   // Fetch ads on component mount
   useEffect(() => {
@@ -122,11 +148,23 @@ function App(): JSX.Element {
     };
   };
 
+  // Revoke object URL when logo preview changes/unmounts
+  useEffect(() => {
+    return () => {
+      if (logoPreviewUrl) {
+        URL.revokeObjectURL(logoPreviewUrl);
+      }
+    };
+  }, [logoPreviewUrl]);
+
   const fetchAds = async (): Promise<void> => {
     try {
       setLoading(true);
       const response = await axios.get<{ ads: Ad[] }>('/api/ads');
-      setAds(response.data.ads);
+      const sorted = response.data.ads
+        .slice()
+        .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+      setAds(sorted);
       setError('');
     } catch (err) {
       setError('Failed to fetch ads');
@@ -150,11 +188,26 @@ function App(): JSX.Element {
       setStageHistory([]); // Clear previous stage history
       setCurrentStage(null); // Clear any previous current stage
 
-      // Send the businessUrl and targetAudience to the backend
-      const response = await axios.post<Ad>('/api/ads', { businessUrl, targetAudience });
-      setAds(prevAds => [...prevAds, response.data]);
+      // Prepare multipart form data
+      const formData = new FormData();
+      formData.append('businessUrl', businessUrl);
+      formData.append('targetAudience', targetAudience);
+      if (logoFile) {
+        formData.append('logo', logoFile);
+      }
+
+      // Send the businessUrl, targetAudience, and optional logo to the backend
+      const response = await axios.post<Ad>('/api/ads', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setAds(prevAds => [response.data, ...prevAds]);
       setBusinessUrl('');
       setTargetAudience('');
+      if (logoPreviewUrl) URL.revokeObjectURL(logoPreviewUrl);
+      setLogoFile(null);
+      setLogoPreviewUrl('');
+      setLogoError('');
+      setLogoInputKey(prev => prev + 1); // reset file input
     } catch (err) {
       setError('Failed to submit');
       console.error('Error submitting ad:', err);
@@ -171,8 +224,39 @@ function App(): JSX.Element {
     setTargetAudience(e.target.value);
   };
 
+  const handleLogoChange = (e: ChangeEvent<HTMLInputElement>): void => {
+    const file = e.target.files && e.target.files[0] ? e.target.files[0] : null;
+    setLogoError('');
+    if (!file) {
+      setLogoFile(null);
+      setLogoPreviewUrl('');
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      setLogoError('Please upload an image file');
+      return;
+    }
+    const maxSize = 5 * 1024 * 1024; // 5MB
+    if (file.size > maxSize) {
+      setLogoError('Logo must be under 5MB');
+      return;
+    }
+    setLogoFile(file);
+    const objectUrl = URL.createObjectURL(file);
+    setLogoPreviewUrl(objectUrl);
+  };
+
   const formatDate = (timestamp: string): string => {
     return new Date(timestamp).toLocaleString();
+  };
+
+  const formatUSDC = (value: string | number): string => {
+    const amount = Number(value);
+    if (Number.isNaN(amount)) return String(value);
+    return new Intl.NumberFormat('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount);
   };
 
   const getStageIcon = (status: string): string => {
@@ -184,6 +268,8 @@ function App(): JSX.Element {
         return '❌';
       case 'in-progress':
         return '⏳';
+      case 'payment':
+        return '💰';
       default:
         return '⏸️';
     }
@@ -198,8 +284,104 @@ function App(): JSX.Element {
         return '#f44336';
       case 'in-progress':
         return '#2196f3';
+      case 'payment':
+        return '#ff9800';
       default:
         return '#9e9e9e';
+    }
+  };
+
+  // Parse a comma-separated list of subreddit identifiers into normalized "r/<name>" entries
+  const parseSubreddits = (targets: string): string[] => {
+    if (!targets) return [];
+    return targets
+      .split(/[,\n]/)
+      .map(s => s.trim())
+      .filter(Boolean)
+      .map(s => {
+        let name = s
+          // remove surrounding brackets or punctuation
+          .replace(/^[\s\[\(]+|[\s\]\),.;:]+$/g, '')
+          .replace(/^https?:\/\/www\.reddit\.com\//i, '')
+          .replace(/^https?:\/\/reddit\.com\//i, '')
+          .replace(/^\//, '');
+        if (!/^r\//i.test(name)) {
+          name = `r/${name}`;
+        }
+        return name;
+      });
+  };
+
+  const renderSubredditLinks = (targets: string): JSX.Element => {
+    const subreddits = parseSubreddits(targets);
+    return (
+      <>
+        {subreddits.map((sr, idx) => (
+          <React.Fragment key={`${sr}-${idx}`}>
+            <a
+              href={`https://www.reddit.com/${sr}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {sr}
+            </a>
+            {idx < subreddits.length - 1 ? ', ' : ''}
+          </React.Fragment>
+        ))}
+      </>
+    );
+  };
+
+  const downloadAdZip = async (ad: Ad): Promise<void> => {
+    const zip = new JSZip();
+    try {
+      const imgResponse = await fetch(ad.adImageUrl, { mode: 'cors' });
+      if (!imgResponse.ok) throw new Error(`Failed to fetch image: ${imgResponse.status}`);
+      const imageBlob = await imgResponse.blob();
+
+      const md = [
+        `# Ad ${ad.id}`,
+        ``, 
+        `Business URL: ${ad.businessUrl}`,
+        `Target audience: ${ad.targetAudience}`,
+        `Ad theme: ${ad.adTheme}`,
+        `Ad copy: ${ad.adCopy}`,
+        `Ad audience targeting: ${ad.adAudienceTargeting}`,
+        `Created at: ${formatDate(ad.timestamp)}`,
+      ].join('\n');
+
+      const folder = zip.folder(`ad-${ad.id}`);
+      if (!folder) throw new Error('Failed to create zip folder');
+
+      const imageExt = (() => {
+        try {
+          const url = new URL(ad.adImageUrl);
+          const pathname = url.pathname.toLowerCase();
+          if (pathname.endsWith('.png')) return 'png';
+          if (pathname.endsWith('.jpg') || pathname.endsWith('.jpeg')) return 'jpg';
+          if (pathname.endsWith('.webp')) return 'webp';
+          return 'png';
+        } catch {
+          return 'png';
+        }
+      })();
+
+      folder.file(`ad-${ad.id}.${imageExt}`, imageBlob);
+      folder.file(`ad-${ad.id}.md`, md);
+
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(zipBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ad-${ad.id}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('ZIP download failed:', err);
+      // Fallback: open image
+      window.open(ad.adImageUrl, '_blank', 'noopener,noreferrer');
     }
   };
 
@@ -211,35 +393,75 @@ function App(): JSX.Element {
     <div className="App">
       <header className="App-header">
         <h1>ATXP Ad Generator</h1>
-        <p>Generate high-converting ads for your business.</p>
+        <p>Generate high-converting ads for your business; powered by <a href="https://atxp.ai" target="_blank" rel="noopener noreferrer">ATXP</a>.</p>
       </header>
 
       <main className="App-main">
         <form onSubmit={handleSubmit} className="text-form">
+          {/* Row 1: sentence with business URL */}
           <div className="input-group">
+            <span>I want to market </span>
             <input
               type="url"
               value={businessUrl}
               onChange={handleBusinessUrlChange}
               placeholder="Business URL"
-              className="text-input"
+              className="text-input business-input"
               disabled={loading}
+              tabIndex={1}
             />
+            <span> to </span>
+          </div>
+
+          {/* Row 2: Target Audience full-width */}
+          <div className="input-group">
             <input
               type="text"
               value={targetAudience}
               onChange={handleTargetAudienceChange}
               placeholder="Target audience"
-              className="text-input"
+              className="text-input target-input"
               disabled={loading}
+              tabIndex={2}
             />
-            <button
-              type="submit"
-              className="submit-button"
-              disabled={loading || !businessUrl.trim() || !targetAudience.trim()}
-            >
-              {loading ? 'Submitting...' : 'Submit'}
-            </button>
+          </div>
+
+          <div className="logo-upload">
+            <label htmlFor="logo" className="logo-label">Optional: Upload your logo</label>
+            <div className="logo-row">
+              <input
+                key={logoInputKey}
+                id="logo"
+                name="logo"
+                type="file"
+                accept="image/png, image/jpeg, image/webp, image/svg+xml"
+                onChange={handleLogoChange}
+                disabled={loading}
+                className="file-input"
+                aria-describedby={logoError ? 'logo-error' : undefined}
+              />
+              <label
+                htmlFor="logo"
+                className={`upload-button${loading ? ' disabled' : ''}`}
+                aria-disabled={loading}
+              >
+                Choose logo
+              </label>
+              {logoPreviewUrl && (
+                <img src={logoPreviewUrl} alt="Logo preview" className="logo-preview" />
+              )}
+              <button
+                type="submit"
+                className="submit-button align-right"
+                disabled={loading || !businessUrl.trim() || !targetAudience.trim()}
+              >
+                {loading ? 'Generating...' : 'Generate'}
+              </button>
+            </div>
+            {logoError && (
+              <div id="logo-error" className="logo-error" role="alert">{logoError}</div>
+            )}
+            <small className="logo-hint">PNG, JPG, WEBP, or SVG. Max 5MB.</small>
           </div>
         </form>
 
@@ -278,7 +500,10 @@ function App(): JSX.Element {
                 {isStageHistoryOpen ? '▼' : '▶'}
               </span>
             </button>
-            <div className={`accordion-content ${isStageHistoryOpen ? 'open' : ''}`}>
+            <div
+              className={`accordion-content ${isStageHistoryOpen ? 'open' : ''}`}
+              ref={accordionContentRef}
+            >
               <div className="stages-list">
                 {stageHistory.map((stage, index) => (
                   <div
@@ -313,14 +538,22 @@ function App(): JSX.Element {
                 <div key={ad.id} className="ad-item">
                   <p className="ad-content"><strong>Business URL:</strong> {ad.businessUrl}</p>
                   <p className="ad-content"><strong>Target audience:</strong> {ad.targetAudience}</p>
-                  <p className="ad-content"><strong>Ad theme:</strong> {ad.adTheme}</p>
-                  <p className="ad-content"><strong>Ad copy:</strong> {ad.adCopy}</p>
-                  <p className="ad-content"><strong>Ad audience targeting:</strong> {ad.adAudienceTargeting}</p>
-                  <p className="ad-content"><strong>Ad image prompt:</strong> {ad.adImagePrompt}</p>
+                  <p className="ad-content"><strong>Theme:</strong> {ad.adTheme}</p>
+                  <p className="ad-content"><strong>Copy:</strong> {ad.adCopy}</p>
+                  <p className="ad-content"><strong>Audience targeting:</strong> {renderSubredditLinks(ad.adAudienceTargeting)}</p>
                   <img src={ad.adImageUrl} alt="Ad image" className="ad-image" />
                   <small className="ad-timestamp">
-                    Submitted: {formatDate(ad.timestamp)}
+                    <p><strong>Created:</strong> {formatDate(ad.timestamp)}</p>
+                    <br />
+                    <p><strong>Cost:</strong> ${formatUSDC(ad.totalCost)} USDC</p>
                   </small>
+                  <button
+                      type="button"
+                      className="download-button"
+                      onClick={() => downloadAdZip(ad)}
+                    >
+                      Download
+                    </button>
                 </div>
               ))}
             </div>

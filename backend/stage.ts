@@ -14,7 +14,7 @@ const clients = new Set<Response>();
 
 // Helper function to send SSE updates to all connected clients
 export const sendSSEUpdate = (data: any) => {
-  console.log('Sending SSE update:', data);
+  // console.log('Sending SSE update:', data);
   const sseData = `data: ${JSON.stringify(data)}\n\n`;
   clients.forEach(client => {
     client.write(sseData);
@@ -56,5 +56,28 @@ export const sendStageUpdate = (
   sendSSEUpdate({
     type: 'stage-update',
     ...stageUpdate
+  });
+};
+
+// Function to send payment notification as a stage update via SSE
+export const sendPaymentUpdate = (
+  requestId: string,
+  payment: {
+    accountId: string;
+    resourceUrl: string;
+    resourceName: string;
+    currency: string;
+    amount: string;
+    iss: string;
+  }
+) => {
+  const message = `Payment ${payment.amount} ${payment.currency} for ${payment.resourceName}`;
+  sendSSEUpdate({
+    type: 'stage-update',
+    id: requestId,
+    stage: 'payment',
+    message,
+    status: 'payment',
+    timestamp: new Date().toISOString()
   });
 };

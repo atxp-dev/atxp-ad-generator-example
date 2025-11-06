@@ -1,8 +1,13 @@
-# Agent Demo
+# ATXP Ad Generator
 
-This project serves as a starter template for building a website agent using [ATXP](https://docs.atxp.ai). It uses a TypeScript Express backend and TypeScript React frontend.
+An end‑to‑end example that turns a business URL, target audience, and optional logo upload into a ready‑to‑use ad concept. The TypeScript Express backend and React frontend leverage [ATXP](https://docs.atxp.ai) to:
 
-Follow [the Express + React agent tutorial](https://docs.atxp.ai/client/guides/tutorial) to build your first ATXP-powered agent.
+- Generate ad theme, concise copy, and subreddit targeting via the ATXP LLM Gateway
+- Create a square ad image asynchronously using the ATXP Image MCP server
+- Persist uploaded logos with the ATXP Filestore MCP server
+- Stream live progress updates to the UI over SSE and track per‑call costs
+
+To learn more about the underlying patterns, see the [Express + React agent tutorial](https://docs.atxp.ai/client/guides/tutorial).
 
 ## Quick Start
 
@@ -13,7 +18,7 @@ Follow [the Express + React agent tutorial](https://docs.atxp.ai/client/guides/t
 
 ### Setup
 
-1. Create a repo using [the template](https://github.com/new?template_name=atxp-agent-starter&template_owner=atxp-dev).
+1. Create a repo using [the template](https://github.com/new?template_name=atxp-ad-generator-example&template_owner=atxp-dev).
 
 2. Clone your newly created repo:
    ```bash
@@ -87,10 +92,9 @@ agent-demo/
 
 ## Features
 
-- **Express Backend**: RESTful API with endpoints for text submission and retrieval
+- **Express Backend**: RESTful API with endpoints for form submission and retrieval
 - **React Frontend**: Modern, responsive UI with real-time updates
 - **Development Mode**: Hot reloading for both frontend and backend
-- **Production Ready**: Build system for deployment
 - **CORS Enabled**: Cross-origin requests supported
 - **Error Handling**: Comprehensive error handling and user feedback
 
@@ -107,8 +111,9 @@ agent-demo/
 
 ## API Endpoints
 
-- `GET /api/texts` - Retrieve all submitted texts
-- `POST /api/texts` - Submit new text
+- `GET /api/ads` - Retrieve all ads
+- `POST /api/ads` - Create a new ad (multipart/form-data; fields: `businessUrl`, `targetAudience`, optional file `logo`)
+- `GET /api/progress` - Server-Sent Events stream for progress updates
 - `GET /api/health` - Health check endpoint
 
 ## Technologies Used

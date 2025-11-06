@@ -38,6 +38,13 @@ body {
   opacity: 0.9;
 }
 
+.App-header a,
+.App-header a:visited,
+.App-header a:hover,
+.App-header a:active {
+  color: white;
+}
+
 .App-main {
   flex: 1;
   max-width: 800px;
@@ -54,6 +61,13 @@ body {
   display: flex;
   gap: 1rem;
   margin-bottom: 1rem;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+.input-group span {
+  white-space: nowrap;
+  font-size: 1.2rem;
 }
 
 .text-input {
@@ -61,9 +75,61 @@ body {
   padding: 1rem;
   border: 2px solid #e1e5e9;
   border-radius: 8px;
-  font-size: 1rem;
+  font-size: 1.2rem;
   transition: border-color 0.3s ease;
   background: white;
+}
+
+/* Fill-in-the-blank styling for inputs in the sentence form */
+.text-form .text-input {
+  border: none;
+  border-bottom: 2px solid #e1e5e9;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.25rem 0.5rem;
+  flex: 0 1 320px;
+  color: #2d3748; /* unify input text color */
+}
+
+/* Make the Target Audience field span full width on its own row */
+.text-form .target-input {
+  flex: 1 1 100%;
+  width: 100%;
+}
+
+/* Let the Business URL input grow so 'to' sits flush right */
+.text-form .business-input {
+  flex: 1 1 auto;
+}
+
+/* Right-align submit button when placed in the bottom row */
+.submit-button.align-right {
+  margin-left: auto;
+  width: auto;
+}
+
+.text-form .text-input:focus {
+  outline: none;
+  border-bottom-color: #667eea;
+  box-shadow: none;
+}
+
+.text-form .text-input:disabled {
+  background: transparent;
+  border-bottom-color: #edf2f7;
+}
+
+/* Unify placeholder styling with surrounding text */
+.text-form .text-input::placeholder {
+  color: #2d3748;
+  font-style: normal;
+  font-weight: 400;
+}
+
+/* Unify span styling within the sentence */
+.text-form .input-group span {
+  color: #2d3748;
+  font-weight: 400;
 }
 
 .text-input:focus {
@@ -90,6 +156,84 @@ body {
   white-space: nowrap;
 }
 
+.logo-upload {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.logo-label {
+  color: #2d3748;
+  font-weight: 500;
+}
+
+.logo-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* Visually hide the native file input but keep it accessible */
+.file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Styled trigger to match other buttons */
+.upload-button {
+  padding: 1rem 2rem;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  white-space: nowrap;
+  display: inline-block;
+}
+
+.upload-button:hover:not(.disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.upload-button.disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+  pointer-events: none;
+}
+
+.logo-preview {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.logo-error {
+  color: #c53030;
+  font-size: 0.875rem;
+}
+
+.logo-hint {
+  color: #718096;
+  font-size: 0.875rem;
+}
+
 .submit-button:hover:not(:disabled) {
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
@@ -101,6 +245,30 @@ body {
   transform: none;
 }
 
+.download-button {
+  padding: 1rem 2rem;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  white-space: nowrap;
+  float: right;
+}
+
+.download-button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.download-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
 .error-message {
   background-color: #fee;
   color: #c53030;
@@ -223,8 +391,10 @@ body {
 }
 
 .accordion-content.open {
-  max-height: 1000px;
+  max-height: 40vh;
+  overflow-y: auto;
   transition: max-height 0.3s ease-in;
+  -webkit-overflow-scrolling: touch;
 }
 
 .accordion-content .stages-list {
@@ -350,11 +520,15 @@ body {
   }
 
   .input-group {
-    flex-direction: column;
+    flex-direction: row;
   }
 
   .submit-button {
     width: 100%;
+  }
+  /* Keep submit button auto-width when inside logo row on mobile */
+  .logo-row .submit-button {
+    width: auto;
   }
 
   .ads-container,
